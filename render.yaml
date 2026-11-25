@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: taza-esil-site
+    name: taza-esil
     runtime: static
     buildCommand: 'mkdir -p site-dist && cp index.html styles.css script.js three-scene.js site-dist/'
     staticPublishPath: site-dist
