@@ -168,6 +168,51 @@ class Storage:
         ).fetchone()
         return int(row["points"]) if row is not None else 0
 
+    def profile_stats_for(self, telegram_id: int) -> dict[str, int]:
+        row = self._connection.execute(
+            """
+            SELECT
+                u.points,
+                COUNT(s.id) AS checked_photos,
+                COALESCE(SUM(CASE WHEN s.awarded_points > 0 THEN 1 ELSE 0 END), 0)
+                    AS completed_tasks
+            FROM users AS u
+            LEFT JOIN submissions AS s ON s.telegram_id = u.telegram_id
+            WHERE u.telegram_id = ?
+            GROUP BY u.telegram_id, u.points
+            """,
+            (telegram_id,),
+        ).fetchone()
+        if row is None:
+            return {"points": 0, "checked_photos": 0, "completed_tasks": 0}
+        return {
+            "points": int(row["points"]),
+            "checked_photos": int(row["checked_photos"]),
+            "completed_tasks": int(row["completed_tasks"]),
+        }
+
+    def completed_tasks_for(
+        self,
+        telegram_id: int,
+        limit: int = 10,
+    ) -> list[tuple[str, int, str]]:
+        if limit < 1:
+            raise ValueError("limit must be positive")
+        rows = self._connection.execute(
+            """
+            SELECT material, awarded_points, created_at
+            FROM submissions
+            WHERE telegram_id = ? AND awarded_points > 0
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            (telegram_id, limit),
+        ).fetchall()
+        return [
+            (str(row["material"]), int(row["awarded_points"]), str(row["created_at"]))
+            for row in rows
+        ]
+
     def delete_user(self, telegram_id: int) -> None:
         self._connection.execute("DELETE FROM users WHERE telegram_id = ?", (telegram_id,))
         self._connection.commit()

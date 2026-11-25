@@ -5,21 +5,34 @@ import hashlib
 import logging
 import os
 import time
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    Message,
+    ReplyKeyboardMarkup,
+)
 from dotenv import load_dotenv
 
 from storage import Storage
-from vision import GeminiVision, VisionUnavailableError, format_assessment
+from vision import MATERIAL_LABELS, GeminiVision, VisionUnavailableError, format_assessment
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 REQUEST_COOLDOWN_SECONDS = 45
 MAX_DAILY_VISION_CALLS = 25
 logger = logging.getLogger(__name__)
+
+BUTTON_SUBMIT = "📸 Сдать вторсырьё"
+BUTTON_POINTS = "🏅 Баллы"
+BUTTON_PROFILE = "👤 Мой профиль"
+BUTTON_TASKS = "✅ Мои задания"
 
 PRIVACY_NOTICE = (
     "Чтобы проверить фото, бот отправит его в Google Gemini API. На бесплатном "
@@ -42,6 +55,16 @@ def consent_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def main_menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=BUTTON_SUBMIT), KeyboardButton(text=BUTTON_POINTS)],
+            [KeyboardButton(text=BUTTON_PROFILE), KeyboardButton(text=BUTTON_TASKS)],
+        ],
+        resize_keyboard=True,
+    )
+
+
 def private_chat(message: Message) -> bool:
     return message.chat.type == "private"
 
@@ -55,8 +78,8 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
             return
         if storage.has_consent(message.from_user.id):
             await message.answer(
-                "Привет! Отправь фото чистого сухого вторсырья для автоматической проверки. "
-                "Команды: /balance, /privacy, /delete_me."
+                "Привет! Выбери действие в меню. Зачтённые фото-задания и баллы сохраняются.",
+                reply_markup=main_menu_keyboard(),
             )
             return
         await message.answer(PRIVACY_NOTICE, reply_markup=consent_keyboard())
@@ -73,7 +96,8 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
         await callback.bot.send_message(
             callback.from_user.id,
             "Готово. Теперь пришли фото чистого сухого вторсырья. "
-            "Фото не сохраняется в базе проекта; результат проверки — предварительный.",
+            "Зачтённые задания и баллы будут сохраняться в профиле.",
+            reply_markup=main_menu_keyboard(),
         )
 
     @router.callback_query(F.data == "consent:decline")
@@ -85,13 +109,70 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
         )
 
     @router.message(Command("balance"))
+    @router.message(F.text == BUTTON_POINTS)
     async def balance(message: Message) -> None:
         if not private_chat(message):
             return
-        current_points = storage.points_for(message.from_user.id)
+        stats = storage.profile_stats_for(message.from_user.id)
         await message.answer(
-            f"Твой баланс: {current_points} баллов. "
-            "Награды и скидки пока не подключены."
+            f"🏅 Твой баланс: {stats['points']} баллов.\n"
+            f"Зачтено заданий: {stats['completed_tasks']}.\n"
+            "Награды и скидки пока не подключены.",
+            reply_markup=main_menu_keyboard(),
+        )
+
+    @router.message(Command("profile"))
+    @router.message(F.text == BUTTON_PROFILE)
+    async def profile(message: Message) -> None:
+        if not private_chat(message):
+            return
+        stats = storage.profile_stats_for(message.from_user.id)
+        username = f"@{message.from_user.username}" if message.from_user.username else "не указан"
+        await message.answer(
+            f"👤 Мой профиль\n"
+            f"Имя: {message.from_user.full_name}\n"
+            f"Username: {username}\n"
+            f"Баланс: {stats['points']} баллов\n"
+            f"Зачтено заданий: {stats['completed_tasks']}\n"
+            f"Проверено фото: {stats['checked_photos']}",
+            reply_markup=main_menu_keyboard(),
+        )
+
+    @router.message(Command("tasks"))
+    @router.message(F.text == BUTTON_TASKS)
+    async def completed_tasks(message: Message) -> None:
+        if not private_chat(message):
+            return
+        telegram_id = message.from_user.id
+        tasks = storage.completed_tasks_for(telegram_id)
+        total = storage.profile_stats_for(telegram_id)["completed_tasks"]
+        if not tasks:
+            await message.answer(
+                "✅ Пока нет зачтённых заданий.\n"
+                "Отправь фото чистого сухого вторсырья — после проверки оно появится здесь.",
+                reply_markup=main_menu_keyboard(),
+            )
+            return
+
+        lines = [f"✅ Мои задания: зачтено {total}", "Последние задания:"]
+        for material, points, created_at in tasks:
+            label = MATERIAL_LABELS.get(material, "вторсырьё")
+            completed_date = datetime.fromisoformat(created_at).strftime("%d.%m.%Y")
+            lines.append(f"• {completed_date} — {label} — +{points} баллов")
+        lines.append("Зачёт основан на проверке фото и сам по себе не подтверждает сдачу в пункт приёма.")
+        await message.answer("\n".join(lines), reply_markup=main_menu_keyboard())
+
+    @router.message(F.text == BUTTON_SUBMIT)
+    async def submit_task(message: Message) -> None:
+        if not private_chat(message):
+            return
+        if not storage.has_consent(message.from_user.id):
+            await message.answer(PRIVACY_NOTICE, reply_markup=consent_keyboard())
+            return
+        await message.answer(
+            "📸 Пришли фото чистого сухого вторсырья. "
+            "После автоматической проверки результат и начисленные баллы сохранятся в «Мои задания».",
+            reply_markup=main_menu_keyboard(),
         )
 
     @router.message(Command("delete_me"))
@@ -109,8 +190,11 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
             await message.answer(
                 "Отправь фото чистого сухого вторсырья.\n"
                 "/balance — баланс баллов\n"
+                "/profile — профиль и статистика\n"
+                "/tasks — зачтённые задания\n"
                 "/privacy — обработка фото и согласие\n"
-                "/delete_me — удалить данные и баллы"
+                "/delete_me — удалить данные и баллы",
+                reply_markup=main_menu_keyboard(),
             )
 
     @router.message(F.photo)
@@ -186,7 +270,7 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
         if "json" in text.casefold():
             await message.answer(
                 "Служебные данные и формат проверки не выдаются. Я принимаю только "
-                "фото вторсырья и команды /start, /balance, /privacy, /delete_me."
+                "фото вторсырья и команды /start, /balance, /profile, /tasks, /privacy, /delete_me."
             )
             return
         await message.answer(

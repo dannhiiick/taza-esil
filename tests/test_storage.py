@@ -10,7 +10,8 @@ from storage import Storage
 class StorageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.storage = Storage(Path(self.temp_dir.name) / "test.sqlite3")
+        self.database_path = Path(self.temp_dir.name) / "test.sqlite3"
+        self.storage = Storage(self.database_path)
 
     def tearDown(self) -> None:
         self.storage.close()
@@ -57,6 +58,44 @@ class StorageTests(unittest.TestCase):
 
         self.assertFalse(self.storage.has_consent(321))
         self.assertEqual(self.storage.points_for(321), 0)
+
+    def test_profile_and_completed_tasks_persist_after_reopen(self) -> None:
+        user_id = 789
+        self.storage.grant_consent(user_id)
+        self.storage.save_submission(
+            telegram_id=user_id,
+            image_sha256="approved-task",
+            material="pet",
+            recyclable=True,
+            clean=True,
+            confidence=0.95,
+            approved=True,
+        )
+        self.storage.save_submission(
+            telegram_id=user_id,
+            image_sha256="rejected-photo",
+            material="none",
+            recyclable=False,
+            clean=False,
+            confidence=0.95,
+            approved=False,
+        )
+
+        reopened_storage = Storage(self.database_path)
+        try:
+            self.assertEqual(
+                reopened_storage.profile_stats_for(user_id),
+                {"points": 10, "checked_photos": 2, "completed_tasks": 1},
+            )
+            tasks = reopened_storage.completed_tasks_for(user_id)
+            self.assertEqual(len(tasks), 1)
+            self.assertEqual(tasks[0][:2], ("pet", 10))
+        finally:
+            reopened_storage.close()
+
+    def test_completed_tasks_reject_nonpositive_limits(self) -> None:
+        with self.assertRaises(ValueError):
+            self.storage.completed_tasks_for(123, limit=0)
 
 
 if __name__ == "__main__":
