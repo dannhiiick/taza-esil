@@ -59,6 +59,26 @@ class StorageTests(unittest.TestCase):
         self.assertFalse(self.storage.has_consent(321))
         self.assertEqual(self.storage.points_for(321), 0)
 
+    def test_each_new_approved_task_awards_ten_points(self) -> None:
+        user_id = 654
+        self.storage.grant_consent(user_id)
+        for image_hash in ("first-task", "second-task"):
+            self.storage.save_submission(
+                telegram_id=user_id,
+                image_sha256=image_hash,
+                material="pet",
+                recyclable=True,
+                clean=True,
+                confidence=0.95,
+                approved=True,
+            )
+
+        self.assertEqual(self.storage.points_for(user_id), 20)
+        self.assertEqual(
+            self.storage.profile_stats_for(user_id)["completed_tasks"],
+            2,
+        )
+
     def test_profile_and_completed_tasks_persist_after_reopen(self) -> None:
         user_id = 789
         self.storage.grant_consent(user_id)

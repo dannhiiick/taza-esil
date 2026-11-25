@@ -33,6 +33,7 @@ BUTTON_SUBMIT = "📸 Сдать вторсырьё"
 BUTTON_POINTS = "🏅 Баллы"
 BUTTON_PROFILE = "👤 Мой профиль"
 BUTTON_TASKS = "✅ Мои задания"
+BUTTON_SPEND_POINTS = "🎁 Потратить баллы"
 
 PRIVACY_NOTICE = (
     "Чтобы проверить фото, бот отправит его в Google Gemini API. На бесплатном "
@@ -41,7 +42,7 @@ PRIVACY_NOTICE = (
     "и результат проверки. Не отправляй лица, документы и другие личные данные.\n\n"
     "Проверка оценивает только видимое на снимке и не доказывает, что отходы "
     "сданы в пункте приёма или что фото сделано у Есиля. Баллы пока нельзя "
-    "обменять на скидки.\n\n"
+    "потратить: мы договариваемся с партнёрами.\n\n"
     "Нажимая «Согласен», ты разрешаешь отправлять фотографии на проверку."
 )
 
@@ -60,6 +61,7 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
         keyboard=[
             [KeyboardButton(text=BUTTON_SUBMIT), KeyboardButton(text=BUTTON_POINTS)],
             [KeyboardButton(text=BUTTON_PROFILE), KeyboardButton(text=BUTTON_TASKS)],
+            [KeyboardButton(text=BUTTON_SPEND_POINTS)],
         ],
         resize_keyboard=True,
     )
@@ -162,6 +164,20 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
         lines.append("Зачёт основан на проверке фото и сам по себе не подтверждает сдачу в пункт приёма.")
         await message.answer("\n".join(lines), reply_markup=main_menu_keyboard())
 
+    @router.message(Command("rewards"))
+    @router.message(F.text == BUTTON_SPEND_POINTS)
+    async def spend_points(message: Message) -> None:
+        if not private_chat(message):
+            return
+        points = storage.profile_stats_for(message.from_user.id)["points"]
+        await message.answer(
+            f"🎁 Потратить баллы\n"
+            f"Твой баланс: {points} баллов.\n\n"
+            "Мы договариваемся с партнёрами о скидках и подарках. "
+            "Возможность обмена пока не подключена, баллы не списываются.",
+            reply_markup=main_menu_keyboard(),
+        )
+
     @router.message(F.text == BUTTON_SUBMIT)
     async def submit_task(message: Message) -> None:
         if not private_chat(message):
@@ -192,6 +208,7 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
                 "/balance — баланс баллов\n"
                 "/profile — профиль и статистика\n"
                 "/tasks — зачтённые задания\n"
+                "/rewards — потратить баллы\n"
                 "/privacy — обработка фото и согласие\n"
                 "/delete_me — удалить данные и баллы",
                 reply_markup=main_menu_keyboard(),
@@ -270,7 +287,7 @@ def create_router(storage: Storage, vision: GeminiVision) -> Router:
         if "json" in text.casefold():
             await message.answer(
                 "Служебные данные и формат проверки не выдаются. Я принимаю только "
-                "фото вторсырья и команды /start, /balance, /profile, /tasks, /privacy, /delete_me."
+                "фото вторсырья и команды /start, /balance, /profile, /tasks, /rewards, /privacy, /delete_me."
             )
             return
         await message.answer(
