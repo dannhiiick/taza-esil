@@ -9,7 +9,6 @@
 - [Telegram-бот @esilReka_bot](https://t.me/esilReka_bot) — отправьте `/start`, примите условия обработки фото, затем отправьте снимок чистого сухого вторсырья.
 - [Публичный сайт](https://taza-esil.onrender.com/).
 - [Видео проекта на YouTube](https://www.youtube.com/watch?v=mMsWFS2UQJ0).
-- Сайт также можно запустить локально по инструкции ниже.
 
 ## Стек
 
@@ -17,69 +16,13 @@
 - **Бот:** Python 3.12, aiogram 3.
 - **Проверка фото:** Google Gemini API (`gemini-3.5-flash-lite`), структурированный ответ валидируется Pydantic.
 - **Хранение:** SQLite — согласие пользователя, баланс, результаты заданий и хеши фотографий. Сами фотографии бот не сохраняет.
-- **Деплой:** Render Blueprint для статического сайта и фонового процесса бота; GitHub Actions для тестов.
+- **Деплой и тесты:** Render, GitHub Actions.
 
-## Как запустить
+## Как посмотреть демо
 
-### Использовать демо
+Откройте [сайт](https://taza-esil.onrender.com/) или [Telegram-бота](https://t.me/esilReka_bot) — настройка не нужна. В боте нажмите `/start`, примите условия обработки фото и отправьте снимок чистого сухого вторсырья.
 
-Для жюри и пользователей настройка не нужна: откройте [сайт](https://taza-esil.onrender.com/) или [Telegram-бота](https://t.me/esilReka_bot) и нажмите `/start`. Ключи уже настроены для опубликованного демо; вводить или получать токены не требуется.
-
-### Запустить свою копию бота
-
-Эти шаги нужны только для локального запуска или собственного развёртывания. Создайте токен бота через [@BotFather](https://t.me/BotFather) и API-ключ в [Google AI Studio](https://aistudio.google.com/apikey), затем добавьте их в локальный `.env`. Не публикуйте секреты в репозитории.
-
-**Windows (PowerShell):**
-
-```powershell
-git clone https://github.com/hackathon-kz/orleu-hack-2026-281-solo.git
-cd orleu-hack-2026-281-solo
-py -m venv .venv
-Copy-Item .env.example .env
-# Заполните TELEGRAM_BOT_TOKEN и GEMINI_API_KEY в файле .env
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe bot.py
-```
-
-**macOS / Linux:**
-
-```bash
-git clone https://github.com/hackathon-kz/orleu-hack-2026-281-solo.git
-cd orleu-hack-2026-281-solo
-python3 -m venv .venv
-cp .env.example .env
-# Заполните TELEGRAM_BOT_TOKEN и GEMINI_API_KEY в файле .env
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python bot.py
-```
-
-### Сайт
-
-Откройте `index.html` в браузере или запустите в корне проекта локальный сервер:
-
-```bash
-python -m http.server 8000
-```
-
-Затем откройте <http://localhost:8000>. Для работы сайта не нужны API-ключи; кнопка присоединения ведёт в Telegram-бот.
-
-### Тесты
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-## Переменные окружения для самостоятельного запуска
-
-Переменные нужны только при самостоятельном запуске бота. Для использования опубликованного демо `.env` не нужен. При локальном запуске скопируйте `.env.example` в `.env`; не публикуйте `.env` и не добавляйте секреты в репозиторий.
-
-| Переменная | Назначение |
-| --- | --- |
-| `TELEGRAM_BOT_TOKEN` | Токен бота от BotFather. |
-| `GEMINI_API_KEY` | Ключ Google Gemini API для проверки фотографий. |
-| `DATABASE_PATH` | Путь к SQLite-файлу; по умолчанию `data/taza_esil.sqlite3`. |
-
-Перед проверкой фото бот запрашивает согласие: изображение отправляется в Google Gemini API. Не отправляйте фотографии с лицами, документами и другими личными данными. Баллы пока нельзя потратить на награды — интеграция с партнёрами ещё не подключена.
+Проверка фото предварительная: она не подтверждает, что отходы действительно сданы или что снимок сделан у Есиля. Баллы пока нельзя потратить на награды — интеграция с партнёрами ещё не подключена.
 
 ## Структура проекта
 
@@ -91,8 +34,6 @@ python -m unittest discover -s tests -v
 | `storage.py` | Работа с SQLite, профилями и заданиями. |
 | `tests/` | Автоматические тесты бота, проверки фото и хранилища. |
 | `render.yaml` | Конфигурация сервисов Render. |
-| `.env.example` | Шаблон переменных окружения без секретов. |
-| `НАСТРОЙКА_БОТА.md` | Подробная памятка по настройке токенов и бота. |
 
 ## Команда
 
