@@ -8,6 +8,7 @@
 
 - [Telegram-бот @esilReka_bot](https://t.me/esilReka_bot) — отправьте `/start`, примите условия обработки фото, затем отправьте снимок чистого сухого вторсырья.
 - [Публичный сайт](https://taza-esil.onrender.com/).
+- [Видео проекта на YouTube](https://www.youtube.com/watch?v=mMsWFS2UQJ0).
 - Сайт также можно запустить локально по инструкции ниже.
 
 ## Стек
